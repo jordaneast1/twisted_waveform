@@ -210,8 +210,9 @@ class Voice259
         const float depth = mod * modIndex_;
 
         // One shared index feeds every enabled destination — the hardware has
-        // no per-destination depth control.
-        const float warpNow  = Clamp01(warp_ + (toWarp_ ? depth : 0.0f));
+        // no per-destination depth control. Warp moves twice as far as morph
+        // does, and on past the top of its knob.
+        const float warpNow  = Clamp(warp_ + (toWarp_ ? 2.0f * depth : 0.0f), 2.0f);
         const float morphNow = Clamp01(morph_ + (toMorph_ ? depth : 0.0f));
         warpNow_             = warpNow;
         morphNow_            = morphNow;
@@ -295,6 +296,11 @@ class Voice259
         return (aa_ == AA_OFF || memory) ? mix.W(s) : adaa_.Process(s, mix);
     }
 
+    static inline float Clamp(float x, float hi)
+    {
+        return x < 0.0f ? 0.0f : (x > hi ? hi : x);
+    }
+
     static inline float Clamp01(float x)
     {
         return x < 0.0f ? 0.0f : (x > 1.0f ? 1.0f : x);
@@ -306,10 +312,9 @@ class Voice259
         return i < 0 ? i + 8 : i;
     }
 
-    /** Depth of the internal pitch modulation at full index. Not documented
-        for the hardware; two octaves is musically useful and lands in FM
-        territory at audio rates. */
-    static constexpr float kPitchModOctaves = 2.0f;
+    /** Depth of the internal pitch modulation at full index, as measured from
+        Softube's 259e. */
+    static constexpr float kPitchModOctaves = 0.5f;
 
     /** The shapers work on a normalised +/-1, so the ADAA guard scales down
         from the 1e-3 that suits a +/-10 V curve. */

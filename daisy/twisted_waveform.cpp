@@ -13,10 +13,6 @@ const int kAaMode = bdsp::Voice259::AA_OFF;
 // Volts on an FM jack that drive the codec's input to full scale.
 const float kAudioInVolts = 5.f;
 
-// Timbre 1 at full warp peaks at 1, but the loudest timbres reach 1.6 or so,
-// which would clip the codec. (VCV has the headroom, so it doesn't need this.)
-const float kOutputGain = 0.6f;
-
 // How long to wait after a button press before saving to flash, so that
 // stepping through the tables is one write rather than eight.
 const uint32_t kSaveDelayMs = 2000;
@@ -58,7 +54,7 @@ void AudioCallback(AudioHandle::InputBuffer  in,
             c.mod_fm_cv = in[1][i] * kAudioInVolts;
 
         o         = dsp.Process(c);
-        out[0][i] = o.principal * kOutputGain;
+        out[0][i] = o.principal;
         out[1][i] = o.mod_audio;
     }
 

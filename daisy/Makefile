@@ -18,10 +18,9 @@ C_INCLUDES += -I$(SHARED_DIR)
 LIBDAISY_DIR = ../libDaisy
 DAISYSP_DIR = ../DaisySP
 
+# The Seed has 128 KB of flash and this uses nearly all of it, so build for size.
+OPT = -Os
+
 # Core location, and generic Makefile.
 SYSTEM_FILES_DIR = $(LIBDAISY_DIR)/core
 include $(SYSTEM_FILES_DIR)/Makefile
-
-# The Seed has 128 KB of flash and this uses nearly all of it, so the panel
-# code, which isn't in a hurry, is built for size. The DSP stays at -O2.
-$(BUILD_DIR)/panel_%.o $(BUILD_DIR)/twisted_waveform.o: OPT = -Os

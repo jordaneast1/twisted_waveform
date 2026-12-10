@@ -16,8 +16,9 @@ namespace bdsp
     The principal oscillator's sine is fed through two of these and MORPH
     crossfades their outputs. W() takes the raw sine on [-1, 1].
 
-    WARP sets how loud the sine is when it reaches the table, from about a third up to
-    full, and that is all it does. On the shaped timbres a louder sine reaches
+    WARP sets how loud the sine is when it reaches the table, and that is all it
+    does. The knob takes it from 20% to 60% of the table. Modulation can push on
+    to the whole of it. On the shaped timbres a louder sine reaches
     further into the table and picks up more harmonics. Timbre 1 has no table,
     so there warp is only a level control: a sine stays a sine.
 
@@ -82,12 +83,13 @@ class Shaper
         UpdateWindow();
     }
 
-    /** \param w01 warp, 0 to 1. Cheap enough to call per sample. */
-    inline void SetWarp(float w01)
+    /** \param w warp. 0 to 1 is the knob, and modulation reaches 2. Cheap
+                 enough to call per sample. */
+    inline void SetWarp(float w)
     {
-        warp_ = w01 < 0.0f ? 0.0f : (w01 > 1.0f ? 1.0f : w01);
+        warp_ = w < 0.0f ? 0.0f : (w > 2.0f ? 2.0f : w);
 
-        drive_ = kMinDrive + (1.0f - kMinDrive) * warp_;
+        drive_ = 0.2f + 0.4f * warp_;
 
         if(type_ == MEMORY)
             UpdateWindow();
@@ -106,7 +108,7 @@ class Shaper
             case TABLE: return Timbres::W(*table_, drive_ * x);
             case MEMORY: return MemRead(phase);
             case SINE:
-            default: return drive_ * x;
+            default: return kSineLevel * drive_ * x;
         }
     }
 
@@ -124,7 +126,7 @@ class Shaper
             case TABLE: return Timbres::F0(*table_, drive_ * x) / drive_;
             case MEMORY:
             case SINE:
-            default: return 0.5f * drive_ * x * x;
+            default: return 0.5f * kSineLevel * drive_ * x * x;
         }
     }
 
@@ -150,8 +152,9 @@ class Shaper
     {
         // Bytes consumed per oscillator cycle. Warp is the "scope of swept
         // memory": a handful of bytes gives a coarse stepped waveform, a few
-        // thousand undersamples the code into broadband noise.
-        memSpan_ = 4.0f * std::exp2(warp_ * 11.0f);
+        // thousand undersamples the code into broadband noise. Warp beyond the
+        // knob's range adds nothing here.
+        memSpan_ = 4.0f * std::exp2((warp_ > 1.0f ? 1.0f : warp_) * 11.0f);
 
         float frac = memBase_ + memOffset_;
         frac -= std::floor(frac);
@@ -162,10 +165,9 @@ class Shaper
         memStart_            = frac * (maxStart > 0.0f ? maxStart : 0.0f);
     }
 
-    /** How loud the sine is at warp 0, as a fraction of full. The pictures in
-        Softube's manual show a sine 34 pixels tall at warp 0 and 102 at warp
-        10, and all eight shaped timbres agree. */
-    static constexpr float kMinDrive = 0.323f;
+    /** Puts timbre 1 at a quarter of full scale when the warp knob is at its
+        top (drive 0.6), which is its measured level next to the tables. */
+    static constexpr float kSineLevel = 0.25f / 0.6f;
 
     Type                  type_;
     const Timbres::Table* table_ = nullptr;

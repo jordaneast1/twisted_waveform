@@ -54,7 +54,7 @@ class SharedDSP
 
     struct Outputs
     {
-        float principal; /**< about -1..1, and up to 1.7 on the loudest timbres */
+        float principal; /**< about -1..1 */
         float mod_audio; /**< about -1..1 */
         float mod_cv;    /**< 0..1 */
     };
