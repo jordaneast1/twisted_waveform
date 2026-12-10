@@ -32,7 +32,7 @@ class Shaper
     {
         SINE,   /**< the sine, at whatever level warp sets */
         TABLE,  /**< one of the shaping tables in Timbres.h */
-        MEMORY, /**< raw program bytes played back as a waveform */
+        MEMORY, /**< one of the memory banks in MemoryBank.h */
     };
 
     Shaper() { InitSine(); }
@@ -50,37 +50,26 @@ class Shaper
         SetWarp(0.0f);
     }
 
-    /** One of the a/b/c memory banks: raw program bytes read out as a
-        waveform, 8-bit and deliberately not band-limited.
-
-        \param bank 0, 1 or 2 for a, b and c, which start in different regions
-                    of the blob so they sound distinct at the same offset. */
+    /** One of the a/b/c memory banks, which are shaping tables too, only much
+        longer. The sine sweeps the stretch either side of the mem skew
+        position. \param bank 0, 1 or 2 for a, b and c. */
     void InitMemory(int bank)
     {
-        type_      = MEMORY;
-        memBase_   = (float)(bank % 3) / 3.0f;
-        memOffset_ = 0.0f;
-
-        // Centre on the blob's mean rather than the midpoint of its extremes,
-        // and scale by whichever side reaches furthest. That keeps the output
-        // inside [-1, 1] with no DC for the blocker to chase, so these banks
-        // sit at the same level as every other table instead of jumping ~3 dB.
-        memMid_ = kMemBlobMean;
-        const float up = (float)kMemBlobHi - kMemBlobMean;
-        const float dn = kMemBlobMean - (float)kMemBlobLo;
-        memScale_ = 1.0f / (up > dn ? up : dn);
-
+        type_ = MEMORY;
+        mem_  = MemoryBank::Get(bank);
+        SetMemOffset(0.0f);
         SetWarp(0.0f);
     }
 
     inline bool isMemory() const { return type_ == MEMORY; }
 
-    /** Where in memory the read window sits — the FM knob, cross-wired from
-        the other oscillator's section. \param o01 0 to 1, wrapped. */
+    /** Mem skew: where in memory the sine is centred. That's the FM knob,
+        cross-wired from the other oscillator's section, and it moves in 4096
+        steps. \param o01 0 to 1 */
     inline void SetMemOffset(float o01)
     {
-        memOffset_ = o01;
-        UpdateWindow();
+        o01        = o01 < 0.0f ? 0.0f : (o01 > 1.0f ? 1.0f : o01);
+        memCentre_ = 8.0f * (float)(int)(o01 * 4096.0f + 0.5f) + kMemFirstCentre;
     }
 
     /** \param w warp. 0 to 1 is the knob, and modulation reaches 2. Cheap
@@ -90,34 +79,25 @@ class Shaper
         warp_ = w < 0.0f ? 0.0f : (w > 2.0f ? 2.0f : w);
 
         drive_ = 0.2f + 0.4f * warp_;
-
-        if(type_ == MEMORY)
-            UpdateWindow();
     }
 
-    /** \param x     the driving sine, on [-1, 1]
-        \param phase the oscillator's phase, on [0, 1)
-
-        Most tables shape the sine and ignore the phase. The memory banks do
-        the opposite: they are played back *by phase*, so the sine's value is
-        irrelevant to them. */
-    inline float W(float x, float phase) const
+    /** \param x the driving sine, on [-1, 1] */
+    inline float W(float x) const
     {
         switch(type_)
         {
             case TABLE: return Timbres::W(*table_, drive_ * x);
-            case MEMORY: return MemRead(phase);
+            case MEMORY: return MemRead(x);
             case SINE:
             default: return kSineLevel * drive_ * x;
         }
     }
 
-    /** Only meaningful for the tables that are functions of the sine.
+    /** Not for the memory banks.
 
-        A memory bank is a function of phase, not of x, so it has no
-        antiderivative in x and ADAA cannot be applied to it. Voice259 detects
-        that and falls back to point sampling, which is the authentic
-        behaviour anyway — the manual sells the aliasing as the feature. */
+        The memory banks have no antiderivative worth keeping, at 400 KB for the
+        three, so Voice259 point samples them instead. That's authentic anyway,
+        as the manual sells the aliasing as the feature. */
     inline float F0(float x) const
     {
         switch(type_)
@@ -131,39 +111,20 @@ class Shaper
     }
 
   private:
-    /** Reads one byte of program memory, scaled to [-1, 1].
-
-        No interpolation and no band-limiting: the bytes are stepped through
-        exactly as stored. That is the point of the mode. */
-    inline float MemRead(float phase) const
+    /** No interpolation and no band-limiting: memory is stepped through one
+        word at a time, as on the hardware. */
+    inline float MemRead(float x) const
     {
-        const float u = memStart_ + memSpan_ * phase;
-
-        int i = (int)u;
-        if(i < 0)
-            i = 0;
-        else if(i >= kMemBlobSize)
-            i = kMemBlobSize - 1;
-
-        return ((float)kMemBlob[i] - memMid_) * memScale_;
+        int i = (int)(memCentre_ + kMemReach * drive_ * x);
+        i     = i < 0 ? 0 : (i > MemoryBank::kWords - 1 ? MemoryBank::kWords - 1 : i);
+        return (float)mem_[i] * (1.0f / 32767.0f);
     }
 
-    void UpdateWindow()
-    {
-        // Bytes consumed per oscillator cycle. Warp is the "scope of swept
-        // memory": a handful of bytes gives a coarse stepped waveform, a few
-        // thousand undersamples the code into broadband noise. Warp beyond the
-        // knob's range adds nothing here.
-        memSpan_ = 4.0f * std::exp2((warp_ > 1.0f ? 1.0f : warp_) * 11.0f);
+    /** Words either side of the centre that a full-level sine sweeps. */
+    static constexpr float kMemReach = 1022.9f;
 
-        float frac = memBase_ + memOffset_;
-        frac -= std::floor(frac);
-
-        // Keep the window inside the blob rather than wrapping it, so a sweep
-        // never tears across the end of memory.
-        const float maxStart = (float)kMemBlobSize - memSpan_;
-        memStart_            = frac * (maxStart > 0.0f ? maxStart : 0.0f);
-    }
+    /** The centre when mem skew is at zero. */
+    static constexpr float kMemFirstCentre = 204.92f;
 
     /** Puts timbre 1 at a quarter of full scale when the warp knob is at its
         top (drive 0.6), which is its measured level next to the tables. */
@@ -174,11 +135,8 @@ class Shaper
     float                 warp_  = 0.0f;
     float                 drive_ = 1.0f;
 
-    float memBase_ = 0.0f;   /**< where bank a, b or c starts */
-    float memOffset_ = 0.0f; /**< the FM knob, 0 to 1 */
-    float memStart_ = 0.0f;  /**< first byte of the read window */
-    float memSpan_ = 4.0f;   /**< bytes consumed per oscillator cycle */
-    float memMid_ = 128.0f, memScale_ = 1.0f / 128.0f;
+    const int16_t* mem_       = nullptr;
+    float          memCentre_ = kMemFirstCentre;
 };
 
 /** The eight timbres, in panel order: 1 2 3 4 5 a b c.
@@ -196,8 +154,7 @@ inline void MakeTable(int index, bool red, Shaper& out)
     else if(index <= kShapedTimbres)
         out.InitTable(Timbres::Get(index - 1, red));
     else
-        // a, b, c: portions of the module's own program read back as a
-        // waveform, each starting in a different region of the blob.
+        // Green and red read the same memory, each at its own position.
         out.InitMemory(index - 1 - kShapedTimbres);
 }
 

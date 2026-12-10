@@ -1,125 +1,125 @@
-"""Bakes Twist's own source code into shared/dsp/MemoryBank.cpp.
+"""Packs the measured a/b/c memory banks into shared/dsp/MemoryBank.cpp.
 
-The 259e's a/b/c timbre banks are not wavetables — they are portions of the
-module's own firmware played back as audio. This reproduces that literally:
-the plugin's source is embedded as a byte blob and read out as a waveform.
+    python gen_membank.py path/to/membanks.npz
 
-Run this by hand when you want to refresh the snapshot. It is deliberately NOT
-wired into the Makefile: every build would otherwise change the blob, which
-would change the source, which would change the blob.
+The input holds three float arrays a, b and c, one value per word of memory,
+at the level the module plays them. Each bank is mostly silence, so only the
+busy stretches are stored: curves as 4-bit ADPCM, code noise as plain bytes.
 
-    python gen_membank.py
+Needs numpy. Run by hand; the output is checked in.
 """
 import os
+import sys
+
+import numpy as np
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir))
 OUT = os.path.join(ROOT, "shared", "dsp", "MemoryBank.cpp")
+WORDS = 33184
+BYTE_SCALE = 260  # int16 units per step of an 8-bit word
 
-# Order matters — it is the order you hear when sweeping the offset. The
-# shaper and voice come first so the code doing the reading is what you hear
-# at offset 0.
-FILES = [
-    "shared/dsp/Shaper.h",
-    "shared/dsp/Voice259.h",
-    "shared/dsp/Timbres.h",
-    "shared/dsp/HalfBand.h",
-    "shared/dsp/ADAA.h",
-    "shared/dsp/PhaseAccum.h",
-    "vcv/src/Twist.cpp",
+STEPS = [7]
+while len(STEPS) < 89:
+    STEPS.append(min(32767, int(STEPS[-1] * 1.1) + (1 if len(STEPS) < 20 else 0)))
+TURN = [-1, -1, -1, -1, 2, 4, 6, 8]
+
+# (bank, first word, end, kind). Curves are split where they jump.
+CURVES = [11468 + 2048 * i + 1 for i in range(8)]
+NOISY = (15565, 17613, 19661)  # curves in bank b too busy for ADPCM
+SEGMENTS = [
+    (0, 0, 8, "byte"),
+    (0, 3256, 5376, "byte"),
+    (0, 5376, 7440, "adpcm"),
+    (0, 7440, 13904, "byte"),
+    (0, 27840, 27944, "byte"),
+    (0, 29376, 29560, "byte"),
 ]
+for bank in (1, 2):
+    # A few words either side, to keep the edges between curves and silence.
+    SEGMENTS += [(bank, 0, 8, "byte"), (bank, CURVES[0] - 8, CURVES[0], "byte")]
+    SEGMENTS += [
+        (bank, a, b, "byte" if bank == 1 and a in NOISY else "adpcm")
+        for a, b in zip(CURVES, CURVES[1:])
+    ]
+    SEGMENTS += [(bank, CURVES[-1], CURVES[-1] + 8, "byte")]
+SEGMENTS[-1:] = [SEGMENTS[-1], (2, 27840, 33184, "byte")]
+k = SEGMENTS.index((2, 0, 8, "byte"))
+SEGMENTS[k:k] = [(1, 27840, 27944, "byte"), (1, 29376, 29560, "byte")]
 
-SIZE = 32768
+
+def clip16(v):
+    return max(-32768, min(32767, v))
+
+
+def step_decode(code, pred, index):
+    step = STEPS[index]
+    diff = step >> 3
+    if code & 1:
+        diff += step >> 2
+    if code & 2:
+        diff += step >> 1
+    if code & 4:
+        diff += step
+    pred = clip16(pred - diff if code & 8 else pred + diff)
+    return pred, max(0, min(88, index + TURN[code & 7]))
+
+
+def adpcm(x, index):
+    """Returns (start value, codes, decoded)."""
+    start = pred = int(x[0])
+    codes, out = [], []
+    for i, want in enumerate(x):
+        nxt = x[min(i + 1, len(x) - 1)]
+        best = None
+        for code in range(16):
+            p, n = step_decode(code, pred, index)
+            # One sample of lookahead, so a jump is seen coming.
+            ahead = min(abs(step_decode(c, p, n)[0] - nxt) for c in (0, 3, 7, 8, 11, 15))
+            cost = (p - want) ** 2 + 0.3 * ahead ** 2
+            if best is None or cost < best[0]:
+                best = (cost, code, p, n)
+        _, code, pred, index = best
+        codes.append(code)
+        out.append(pred)
+    return start, codes, np.array(out)
 
 
 def main():
-    blob = bytearray()
-    manifest = []
-    for rel in FILES:
-        p = os.path.join(ROOT, rel.replace("/", os.sep))
-        with open(p, "rb") as f:
-            data = f.read()
-        manifest.append((rel, len(blob), len(data)))
-        blob += data
-        if len(blob) >= SIZE:
-            break
-
-    original = len(blob)
-    # Loop the source rather than zero-padding: silence would be a dead spot
-    # in the sweep, and there is no reason to have one.
-    while len(blob) < SIZE:
-        blob += blob[: SIZE - len(blob)]
-    blob = bytes(blob[:SIZE])
-
-    lo, hi = min(blob), max(blob)
-    mean = sum(blob) / float(len(blob))
-
-    lines = []
-    lines.append("/*")
-    lines.append(" GENERATED FILE — do not edit by hand.")
-    lines.append(" Regenerate with gen_membank.py (in tools/; it is run")
-    lines.append(" manually, not from the Makefile, so that building does not keep")
-    lines.append(" invalidating its own input).")
-    lines.append("")
-    lines.append(" This is Twist's own source code, verbatim, as bytes. The 259e's a/b/c")
-    lines.append(" timbre banks play back portions of the module's own program memory as")
-    lines.append(" audio; this is the same trick, and the code you hear at offset 0 is the")
-    lines.append(" code that reads it.")
-    lines.append("")
-    lines.append(" Contents, in sweep order:")
-    for rel, off, ln in manifest:
-        lines.append("   %-24s offset %6d  length %6d" % (rel, off, ln))
-    if original < SIZE:
-        lines.append("   (source is %d bytes; looped to fill %d)" % (original, SIZE))
-    lines.append("*/")
-    lines.append('#include "MemoryBank.h"')
-    lines.append("")
-    lines.append("namespace bdsp")
-    lines.append("{")
-    lines.append("const int kMemBlobSize = %d;" % SIZE)
-    lines.append("")
-    lines.append("// Source text occupies a narrow slice of the byte range, so the read")
-    lines.append("// stage rescales by these rather than assuming 0..255 — otherwise every")
-    lines.append("// sample would land in a compressed band well below zero.")
-    lines.append("//")
-    lines.append("// The mean matters as much as the extremes: byte values are not centred")
-    lines.append("// between them (text clusters around lowercase letters), so centring on")
-    lines.append("// (lo+hi)/2 leaves a large DC offset for the output blocker to remove,")
-    lines.append("// which shifts the peak and makes these banks louder than every other")
-    lines.append("// table. Centring on the mean keeps them level-matched.")
-    lines.append("const unsigned char kMemBlobLo = %d;" % lo)
-    lines.append("const unsigned char kMemBlobHi = %d;" % hi)
-    lines.append("const float kMemBlobMean = %.4ff;" % mean)
-    lines.append("")
-    lines.append("const unsigned char kMemBlob[%d] = {" % SIZE)
-    for i in range(0, SIZE, 20):
-        chunk = blob[i:i + 20]
-        lines.append("    " + "".join("%d," % b for b in chunk))
-    lines.append("};")
-    lines.append("")
-    lines.append("} // namespace bdsp")
-
-    with open(OUT, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
-
-    print("wrote %s" % OUT)
-    print("blob %d bytes, byte range %d..%d, mean %.1f" % (SIZE, lo, hi, mean))
-    for rel, off, ln in manifest:
-        print("   %-24s offset %6d  length %6d" % (rel, off, ln))
-
-    # A quick look at the character of the data, since that is what you hear.
-    runs = 0
-    longest = 0
-    cur = 1
-    for i in range(1, SIZE):
-        if blob[i] == blob[i - 1]:
-            cur += 1
+    banks = np.load(sys.argv[1])
+    banks = [np.round(banks[k][:WORDS] * 32767).astype(int) for k in "abc"]
+    data, rows = bytearray(), []
+    for bank, a, b, kind in SEGMENTS:
+        x = banks[bank][a:b]
+        if kind == "byte":
+            v = np.clip(np.round(x / BYTE_SCALE), -127, 127).astype(int)
+            start, index, dec = 0, 0, v * BYTE_SCALE
+            at = len(data)
+            data += bytes((v & 255).tolist())
         else:
-            if cur >= 4:
-                runs += 1
-            longest = max(longest, cur)
-            cur = 1
-    print("runs of >=4 identical bytes: %d   longest run: %d" % (runs, longest))
-    print("(runs read as flat segments - the 'frequent silences' character)")
+            tries = [(s,) + adpcm(x, s) for s in range(0, 72, 8)]
+            index, start, codes, dec = min(tries, key=lambda t: ((t[3] - x) ** 2).sum())
+            at = len(data)
+            codes += [0] * (len(codes) % 2)
+            data += bytes(lo | hi << 4 for lo, hi in zip(codes[::2], codes[1::2]))
+        snr = 10 * np.log10(np.var(x) / max(np.mean((dec - x) ** 2), 1e-9))
+        print("abc"[bank], a, b, kind, "SNR %.1f dB" % snr)
+        rows.append((bank, a, b - a, at, start, index if kind == "adpcm" else -1))
+
+    o = ["/*", " GENERATED FILE. Do not edit by hand. See tools/gen_membank.py.", "*/",
+         '#include "MemoryBank.h"', "", "namespace bdsp", "{", "// clang-format off",
+         "const MemoryBank::Segment MemoryBank::kSegments[] = {",
+         "    // bank, first word, words, data offset, start value, start step (-1: bytes)"]
+    o += ["    {%d, %d, %d, %d, %d, %d}," % r for r in rows]
+    o += ["};", "const int MemoryBank::kNumSegments = %d;" % len(rows),
+          "const int MemoryBank::kByteScale = %d;" % BYTE_SCALE, "",
+          "const int16_t MemoryBank::kSteps[89] = {"]
+    o += ["    " + ",".join(map(str, STEPS[i:i + 15])) + "," for i in range(0, 89, 15)]
+    o += ["};", "", "const uint8_t MemoryBank::kData[] = {"]
+    o += ["    " + ",".join(map(str, data[i:i + 24])) + "," for i in range(0, len(data), 24)]
+    o += ["};", "// clang-format on", "", "} // namespace bdsp", ""]
+    with open(OUT, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(o))
+    print(len(data), "bytes")
 
 
 if __name__ == "__main__":

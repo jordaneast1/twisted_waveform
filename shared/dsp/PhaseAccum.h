@@ -79,19 +79,11 @@ class SineOsc
     inline float Process(float pm = 0.0f)
     {
         const float p = phase_.Process() + pm;
-        lastPhase_    = PhaseAccum::Wrap(p);
         return std::sin(6.28318530717958647692f * p);
     }
 
-    /** Phase of the most recent Process(), wrapped to [0, 1).
-
-        The memory banks are read by phase rather than by the sine's value, so
-        they need this alongside the sample itself. */
-    inline float lastPhase() const { return lastPhase_; }
-
   private:
     PhaseAccum phase_;
-    float      lastPhase_ = 0.0f;
 };
 
 } // namespace bdsp

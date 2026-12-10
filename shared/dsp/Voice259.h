@@ -157,7 +157,8 @@ class Voice259
         {
             case SHAPE_SAW:
                 modOsc_.SetWaveform(daisysp::Oscillator::WAVE_POLYBLEP_SAW);
-                modGain_ = 1.0f;
+                // DaisySP's saw falls. Softube's 259e rises.
+                modGain_ = -1.0f;
                 break;
             case SHAPE_RECT:
                 modOsc_.SetWaveform(daisysp::Oscillator::WAVE_POLYBLEP_SQUARE);
@@ -223,13 +224,10 @@ class Voice259
 
         prinOsc_.SetFreq(freq);
 
-        // Each shaper owns how warp maps into its own domain. For a memory
-        // bank that means the scope of swept memory, which is why the two
-        // banks share one warp knob but keep independent offsets.
         green().SetWarp(warpNow);
         red().SetWarp(warpNow);
 
-        FoldPair mix = {&green(), &red(), morphNow, 0.0f};
+        FoldPair mix = {&green(), &red(), morphNow};
 
         float out;
         if(osFactor_ == 1)
@@ -269,12 +267,11 @@ class Voice259
         const Shaper* green;
         const Shaper* red;
         float         m;
-        float         phase; /**< memory banks read by phase, not by x */
 
         inline float W(float x) const
         {
-            const float g = green->W(x, phase);
-            return g + m * (red->W(x, phase) - g);
+            const float g = green->W(x);
+            return g + m * (red->W(x) - g);
         }
         inline float F0(float x) const
         {
@@ -286,11 +283,8 @@ class Voice259
     inline float ShapeOne(FoldPair& mix)
     {
         const float s = prinOsc_.Process();
-        mix.phase     = prinOsc_.lastPhase();
 
-        // A memory bank is a function of phase, not of the sine, so it has no
-        // antiderivative in x and ADAA does not apply. Point sampling is the
-        // authentic behaviour for those tables regardless.
+        // ADAA needs an antiderivative, which the memory banks don't have.
         const bool memory = green().isMemory() || red().isMemory();
 
         return (aa_ == AA_OFF || memory) ? mix.W(s) : adaa_.Process(s, mix);

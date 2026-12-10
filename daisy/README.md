@@ -99,4 +99,4 @@ Four chained 74HC595 shift registers: latch D9, clock D10, data D11.
 
 ## Flash
 
-The Seed has 128 KB and this firmware uses nearly all of it: about 80 KB is libDaisy and 32 KB is the memory banks. If it outgrows the chip, libDaisy's bootloader (`APP_TYPE=BOOT_SRAM`) raises the limit.
+The Seed has 128 KB and this firmware uses nearly all of it: about 80 KB is libDaisy and 30 KB is the memory banks. If it outgrows the chip, libDaisy's bootloader (`APP_TYPE=BOOT_SRAM`) raises the limit.
