@@ -1,0 +1,23 @@
+{
+  "slug": "TwistedWaveform",
+  "name": "Twisted Waveform",
+  "version": "2.0.0",
+  "license": "proprietary",
+  "brand": "Twisted Waveform",
+  "author": "Jordan",
+  "authorEmail": "",
+  "authorUrl": "",
+  "pluginUrl": "",
+  "manualUrl": "",
+  "sourceUrl": "",
+  "donateUrl": "",
+  "changelogUrl": "",
+  "modules": [
+    {
+      "slug": "Twist",
+      "name": "Twist",
+      "description": "Dual waveform generator with wavetable shaping, warp and morph",
+      "tags": ["Oscillator", "Waveshaper", "Dual"]
+    }
+  ]
+}
