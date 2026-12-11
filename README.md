@@ -78,7 +78,7 @@ make
 #or for the full panel. See daisy/README.md
 make PANEL=full
 #then flash the hardware
-# using USB (after entering bootloader mode)
+# using USB (enter bootloader mode - press and hold BOOT, then pres RESET. Correct driver may need to be installed using Zadig first)
 make program-dfu              #add PANEL=full if that is what you built
 ```
 
