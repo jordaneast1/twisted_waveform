@@ -44,7 +44,7 @@ plugin can't link those objects, so `vcv/Makefile` builds its own x86-64 copy of
 DaisySP into `vcv/build/`. You don't need to do anything for that -- `cd vcv && make`
 handles it -- but it does mean DaisySP gets compiled twice, once per target.
 
-## Set up
+## Set up (Windows, VSCode)
 clone with submodules
 ```
 git clone --recursive https://github.com/jordaneast1/twisted_waveform
