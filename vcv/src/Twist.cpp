@@ -76,6 +76,9 @@ struct Twist : Module {
 
 	SharedDSP instrument;
 
+	// Set by the menu, and handed to the instrument by the audio thread.
+	SharedDSP::Tone tone;
+
 	dsp::BooleanTrigger buttonTriggers[SharedDSP::BUTTON_LAST];
 	dsp::ClockDivider lightDivider;
 
@@ -168,8 +171,11 @@ struct Twist : Module {
 		// The hardware's CV output is unipolar, roughly 0 to 8.6 V.
 		outputs[MOD_CV_OUTPUT].setVoltage(8.6f * out.mod_cv);
 
-		if (lightDivider.process())
+		if (lightDivider.process()) {
 			updateLights(args.sampleTime * lightDivider.getDivision());
+			if (tone != instrument.GetTone())
+				instrument.SetTone(tone);
+		}
 	}
 
 	void pressButton(SharedDSP::Button button, ParamId param) {
@@ -216,6 +222,10 @@ struct Twist : Module {
 		json_object_set_new(root, "shapeMode", json_integer(s.shape));
 		json_object_set_new(root, "modTypeMask", json_integer(s.mod_type));
 		json_object_set_new(root, "aaMode", json_integer(s.aa_mode));
+		json_object_set_new(root, "eqLow", json_real(tone.low));
+		json_object_set_new(root, "eqMid", json_real(tone.mid));
+		json_object_set_new(root, "eqHigh", json_real(tone.high));
+		json_object_set_new(root, "level", json_real(tone.level));
 		return root;
 	}
 
@@ -235,6 +245,67 @@ struct Twist : Module {
 		if (json_t* j = json_object_get(root, "aaMode"))
 			s.aa_mode = json_integer_value(j);
 		instrument.SetState(s);
+
+		readDb(root, "eqLow", tone.low);
+		readDb(root, "eqMid", tone.mid);
+		readDb(root, "eqHigh", tone.high);
+		readDb(root, "level", tone.level);
+	}
+
+	static void readDb(json_t* root, const char* key, float& db) {
+		const float range = SharedDSP::kToneRangeDb;
+		if (json_t* j = json_object_get(root, key))
+			db = clamp((float) json_number_value(j), -range, range);
+	}
+
+	void onReset(const ResetEvent& e) override {
+		Module::onReset(e);
+		tone = SharedDSP::Tone();
+	}
+};
+
+
+/** A menu slider for one of the tone controls. */
+struct DbSlider : ui::Slider {
+	struct DbQuantity : Quantity {
+		std::string label;
+		float* db;
+
+		void setValue(float value) override {
+			*db = clamp(value, getMinValue(), getMaxValue());
+		}
+		float getValue() override {
+			return *db;
+		}
+		float getMinValue() override {
+			return -SharedDSP::kToneRangeDb;
+		}
+		float getMaxValue() override {
+			return SharedDSP::kToneRangeDb;
+		}
+		float getDefaultValue() override {
+			return 0.f;
+		}
+		std::string getDisplayValueString() override {
+			return string::f("%+.1f", *db);
+		}
+		std::string getLabel() override {
+			return label;
+		}
+		std::string getUnit() override {
+			return " dB";
+		}
+	};
+
+	DbSlider(const std::string& label, float* db) {
+		DbQuantity* q = new DbQuantity;
+		q->label = label;
+		q->db = db;
+		quantity = q;
+		box.size.x = 220.f;
+	}
+	~DbSlider() {
+		delete quantity;
 	}
 };
 
@@ -328,6 +399,13 @@ struct TwistWidget : ModuleWidget {
 			[module](int i) {
 				module->instrument.SetAaMode(i);
 			}));
+
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createMenuLabel("Principal output (double-click to reset)"));
+		menu->addChild(new DbSlider("Low (120 Hz)", &module->tone.low));
+		menu->addChild(new DbSlider("Mid (800 Hz)", &module->tone.mid));
+		menu->addChild(new DbSlider("High (5 kHz)", &module->tone.high));
+		menu->addChild(new DbSlider("Level", &module->tone.level));
 	}
 };
 

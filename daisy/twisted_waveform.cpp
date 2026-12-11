@@ -10,6 +10,13 @@ using shared::SharedDSP;
 // The other choices are AA_ADAA and AA_ADAA_OS4.
 const int kAaMode = bdsp::Voice259::AA_OFF;
 
+// Tone controls in dB, -12 to 12, which are the same right-click menu in VCV.
+// Boosting a timbre that's already loud will clip the codec.
+const float kEqLow       = 0.f; // below 120 Hz
+const float kEqMid       = 0.f; // around 800 Hz
+const float kEqHigh      = 0.f; // above 5 kHz
+const float kOutputLevel = 0.f;
+
 // Volts on an FM jack that drive the codec's input to full scale.
 const float kAudioInVolts = 5.f;
 
@@ -73,6 +80,13 @@ int main(void)
     state.aa_mode          = kAaMode;
     dsp.Init(hardware.AudioSampleRate());
     dsp.SetState(state);
+
+    SharedDSP::Tone tone;
+    tone.low   = kEqLow;
+    tone.mid   = kEqMid;
+    tone.high  = kEqHigh;
+    tone.level = kOutputLevel;
+    dsp.SetTone(tone);
 
     panel::Init(hardware);
     hardware.StartAudio(AudioCallback);

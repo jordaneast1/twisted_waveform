@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dsp/Eq.h"
 #include "dsp/Voice259.h"
 
 namespace shared
@@ -97,6 +98,24 @@ class SharedDSP
         }
     };
 
+    /** Tone controls for the principal output, all in dB. */
+    struct Tone
+    {
+        float low   = 0.f; /**< shelf below 120 Hz */
+        float mid   = 0.f; /**< around 800 Hz */
+        float high  = 0.f; /**< shelf above 5 kHz */
+        float level = 0.f;
+
+        bool operator!=(const Tone& o) const
+        {
+            return low != o.low || mid != o.mid || high != o.high
+                   || level != o.level;
+        }
+    };
+
+    /** How far a Tone control goes either way. */
+    static constexpr float kToneRangeDb = 12.f;
+
     static constexpr int kNumTables = 8;
 
     /** Lamp brightnesses, 0..1. */
@@ -112,7 +131,7 @@ class SharedDSP
     };
 
     /** Call before Process(), and again whenever the sample rate changes.
-        Keeps the current State. */
+        Keeps the current State and Tone. */
     void Init(float sample_rate);
 
     /** Advance by one sample. */
@@ -131,6 +150,11 @@ class SharedDSP
     /** \param mode a bdsp::Voice259::AaMode */
     void SetAaMode(int mode);
 
+    const Tone& GetTone() const { return tone_; }
+
+    /** Values beyond kToneRangeDb are clamped. Not meant for every sample. */
+    void SetTone(const Tone& t);
+
     Lights GetLights() const;
 
     /** While a memory bank is selected, that side's FM knob and jack scan it
@@ -143,7 +167,9 @@ class SharedDSP
     void ApplyState();
 
     bdsp::Voice259 voice_;
+    bdsp::Eq       eq_;
     State          state_;
+    Tone           tone_;
 };
 
 } // namespace shared

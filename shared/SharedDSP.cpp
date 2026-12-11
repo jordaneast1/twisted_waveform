@@ -36,6 +36,12 @@ int ClampInt(int x, int lo, int hi)
     return std::max(lo, std::min(x, hi));
 }
 
+float ClampDb(float x)
+{
+    const float r = shared::SharedDSP::kToneRangeDb;
+    return x > r ? r : (x > -r ? x : -r);
+}
+
 float OnIf(bool b)
 {
     return b ? 1.f : 0.f;
@@ -47,7 +53,9 @@ namespace shared
 void SharedDSP::Init(float sample_rate)
 {
     voice_.Init(sample_rate);
+    eq_.Init(sample_rate);
     ApplyState();
+    SetTone(tone_);
 }
 
 void SharedDSP::ApplyState()
@@ -72,6 +80,15 @@ void SharedDSP::SetAaMode(int mode)
 {
     state_.aa_mode = ClampInt(mode, 0, 2);
     voice_.SetAaMode((Voice259::AaMode)state_.aa_mode);
+}
+
+void SharedDSP::SetTone(const Tone& t)
+{
+    tone_.low   = ClampDb(t.low);
+    tone_.mid   = ClampDb(t.mid);
+    tone_.high  = ClampDb(t.high);
+    tone_.level = ClampDb(t.level);
+    eq_.Set(tone_.low, tone_.mid, tone_.high, tone_.level);
 }
 
 void SharedDSP::Press(Button b)
@@ -151,6 +168,7 @@ SharedDSP::Outputs SharedDSP::Process(const Controls& c)
 
     Outputs out;
     voice_.Process(out.principal, out.mod_audio, out.mod_cv);
+    out.principal = eq_.Process(out.principal);
     return out;
 }
 

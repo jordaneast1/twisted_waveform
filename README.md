@@ -36,6 +36,7 @@ dsp.GetState() / dsp.SetState(state);        // button modes, to save and restor
 | FM inputs | DC-coupled | AC-coupled, through the codec's audio inputs |
 | Other CV | every sample | once per 4-sample block |
 | Anti-aliasing | right-click menu | `kAaMode` in `twisted_waveform.cpp` |
+| EQ and output level | right-click menu | `kEqLow`, `kEqMid`, `kEqHigh` and `kOutputLevel` in `twisted_waveform.cpp` |
 | Button modes saved | in the patch | in flash, 2 seconds after the last press |
 
 Note that `make -C DaisySP` builds DaisySP for the Daisy's Cortex-M7. The VCV
