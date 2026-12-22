@@ -44,7 +44,7 @@ plugin can't link those objects, so `vcv/Makefile` builds its own x86-64 copy of
 DaisySP into `vcv/build/`. You don't need to do anything for that -- `cd vcv && make`
 handles it -- but it does mean DaisySP gets compiled twice, once per target.
 
-## Set up
+## Set up (Windows, VSCode)
 clone with submodules
 ```
 git clone --recursive https://github.com/jordaneast1/twisted_waveform
@@ -78,7 +78,7 @@ make
 #or for the full panel. See daisy/README.md
 make PANEL=full
 #then flash the hardware
-# using USB (after entering bootloader mode)
+# using USB (enter bootloader mode - press and hold BOOT, then pres RESET. Correct driver may need to be installed using Zadig first)
 make program-dfu              #add PANEL=full if that is what you built
 ```
 
