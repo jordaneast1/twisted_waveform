@@ -26,4 +26,10 @@ void WriteModCv(float cv);
 /** Refresh the lamps. Called from the main loop about 2000 times a second, so
  *  a panel can dim its LEDs by toggling them here. */
 void UpdateLights(const shared::SharedDSP& dsp);
+
+#ifdef KNOB_DEBUG
+/** Print the raw knob readings over USB serial, at most every 250 ms. Called
+ *  from the main loop. A panel that doesn't define it gets an empty one. */
+void PrintKnobs();
+#endif
 } // namespace panel

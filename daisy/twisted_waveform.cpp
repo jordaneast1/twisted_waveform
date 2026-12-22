@@ -28,6 +28,14 @@ const uint32_t kLightPeriodUs = 500;
 
 DaisySeed hardware;
 
+#ifdef KNOB_DEBUG
+// Panels without a knob printout link to this instead.
+namespace panel
+{
+__attribute__((weak)) void PrintKnobs() {}
+} // namespace panel
+#endif
+
 // All of the DSP lives in ../shared, so the VCV Rack module can run the same
 // instrument. Everything in this directory is Daisy front panel.
 SharedDSP           dsp;
@@ -103,6 +111,10 @@ int main(void)
             lit_at = System::GetUs();
             panel::UpdateLights(dsp);
         }
+
+#ifdef KNOB_DEBUG
+        panel::PrintKnobs();
+#endif
 
         const SharedDSP::State now = dsp.GetState();
         if(now != latest)
