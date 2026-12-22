@@ -23,6 +23,10 @@ C_INCLUDES += -I$(SHARED_DIR)
 ifeq ($(PANEL),eurorack)
 APP_TYPE ?= BOOT_SRAM
 LDSCRIPT ?= STM32H750IB_sram_bigdata.lds
+
+# What the OLED shows, shared with the VCV module in ../vcv_eurorack
+CPP_SOURCES += ../eurorack_ui/OledScreen.cpp
+C_INCLUDES += -I../eurorack_ui
 endif
 
 ifdef KNOB_DEBUG

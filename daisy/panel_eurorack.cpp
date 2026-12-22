@@ -12,14 +12,17 @@
    SCL                12 (D11)
    SDA                13 (D12)
 
+ The OLED is mounted upright, a quarter turn anticlockwise. Its screens are drawn by
+ ../eurorack_ui/OledScreen.cpp, which the VCV module uses too.
+
  Every other pin is as in panel_full.cpp.
 
  Build with: make PANEL=eurorack
  Add KNOB_DEBUG=1 to print the mux readings over USB serial.
 */
 #include "panel.h"
-#include "dev/oled_ssd130x.h"
-#include "hid/disp/oled_display.h"
+#include "OledScreen.h"
+#include "oled_dma.h"
 
 using namespace daisy;
 using shared::SharedDSP;
@@ -69,9 +72,6 @@ enum Led
     LED_LAST
 };
 const Pin kLedPins[LED_LAST] = {seed::D9, seed::D10, seed::D13};
-
-// The OLED's I2C address is one of these, depending on its address jumper.
-const uint8_t kOledAddresses[] = {0x3C, 0x3D};
 
 // DAC channel ONE is D23. Amplify its 0..3.3 V by 2.6 for the original's 8.6 V.
 
@@ -128,8 +128,9 @@ DaisySeed*       seed_hw;
 Switch           buttons[SharedDSP::BUTTON_LAST];
 GPIO             leds[LED_LAST];
 
-using Oled = OledDisplay<SSD130xI2c128x64Driver>;
-Oled oled;
+OledDma                    oled;
+eurorack::Scope            scope;
+const SharedDSP::Controls* shown_controls = nullptr;
 
 float knob_smooth[kNumMuxes][kMuxInputs];
 float jack_smooth[JACK_LAST];
@@ -173,40 +174,6 @@ void SetLed(int idx, float brightness)
     leds[idx].Write(on);
 }
 
-/** Says hello on the OLED, once. The I2C transport sends one byte per
-    transaction, so a full refresh blocks for tens of milliseconds: never
-    redraw it from the main loop while audio matters. */
-void InitOled()
-{
-    Oled::Config cfg;
-    I2CHandle::Config& i2c_config = cfg.driver_config.transport_config.i2c_config;
-    i2c_config.speed = I2CHandle::Config::Speed::I2C_400KHZ;
-
-    // Probe for the address with a display-off command.
-    I2CHandle probe;
-    probe.Init(i2c_config);
-    uint8_t address = kOledAddresses[0];
-    for(uint8_t a : kOledAddresses)
-    {
-        uint8_t cmd[2] = {0x00, 0xAE};
-        if(probe.TransmitBlocking(a, cmd, 2, 10) == I2CHandle::Result::OK)
-        {
-            address = a;
-            break;
-        }
-    }
-    cfg.driver_config.transport_config.i2c_address = address;
-
-    oled.Init(cfg);
-    oled.Fill(false);
-    oled.DrawRect(0, 0, 127, 63, true);
-    oled.SetCursor(6, 8);
-    oled.WriteString("TWIST", Font_11x18, true);
-    oled.SetCursor(6, 36);
-    oled.WriteString("OLED OK", Font_7x10, true);
-    oled.Update();
-}
-
 /** Lamps that follow a signal are smoothed, like VCV's setBrightnessSmooth. */
 struct SmoothLamp
 {
@@ -232,7 +199,7 @@ void Init(DaisySeed& hw)
     for(int i = 0; i < LED_LAST; i++)
         leds[i].Init(kLedPins[i], GPIO::Mode::OUTPUT);
 
-    InitOled();
+    scope.Init(hw.AudioSampleRate());
 
     DacHandle::Config dac_config;
     dac_config.target_samplerate = 0;
@@ -302,6 +269,43 @@ void ReadControls(SharedDSP& dsp, SharedDSP::Controls& c)
     c.mod_cv       = jack_smooth[JACK_MOD_CV];
     c.mod_fm_cv    = jack_smooth[JACK_MOD_FM];
     c.mod_index_cv = jack_smooth[JACK_MOD_INDEX_CV];
+
+    shown_controls = &c;
+}
+
+void WatchOutput(float principal)
+{
+    scope.Process(principal);
+}
+
+void UpdateScreen(const SharedDSP& dsp)
+{
+    const uint32_t        kPeriodMs = 1000 / eurorack::kFramesPerSecond;
+    const uint32_t        kRetryMs  = 1000;
+    static uint32_t       last      = 0;
+    static eurorack::ScreenInput in = {};
+
+    const uint32_t now = System::GetNow();
+    if(!oled.IsConnected())
+    {
+        // It may power up later than the Seed does, so keep trying.
+        if(now - last >= kRetryMs)
+        {
+            last = now;
+            oled.Connect();
+        }
+        return;
+    }
+
+    if(now - last < kPeriodMs || !oled.UpdateFinished() || !shown_controls)
+        return;
+    last = now;
+
+    in.controls = *shown_controls;
+    in.state    = dsp.GetState();
+    scope.Read(in.scope);
+    eurorack::DrawScreen(oled, in);
+    oled.Update();
 }
 
 void WriteModCv(float cv)

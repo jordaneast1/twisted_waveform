@@ -26,8 +26,8 @@ Things to know:
 
 - The Adafruit 326 only has white pixels, so green and red are words.
 - The screen is life size, so zoom Rack in to read it.
-- It redraws 15 times a second, an estimate of the most the hardware's I2C link can manage.
-- The firmware doesn't call `DrawScreen()` or feed a `Scope` yet. It still draws a splash, once, in `InitOled()`. A full refresh blocks its main loop for tens of milliseconds, so live screens need a plan for that first.
+- It redraws 25 times a second, the same as the hardware.
+- `make PANEL=eurorack` in `../daisy` compiles the same `DrawScreen()`, so an edit reaches the hardware when you next build and flash it.
 
 ## Panel
 

@@ -14,6 +14,9 @@ struct ScreenInput
     Scope::Frame                scope;    /**< the principal output */
 };
 
+/** How often to redraw. Sending a frame over 400 kHz I2C takes about 24 ms. */
+constexpr int kFramesPerSecond = 25;
+
 /** Draws one whole frame of the eurorack panel's OLED, a 128x64 SSD1306 mounted
  *  upright.
  *

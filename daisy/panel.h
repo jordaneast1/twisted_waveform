@@ -27,6 +27,14 @@ void WriteModCv(float cv);
  *  a panel can dim its LEDs by toggling them here. */
 void UpdateLights(const shared::SharedDSP& dsp);
 
+/** Every sample of the principal output, from the audio callback. For a panel
+ *  with an oscilloscope. A panel that doesn't define it gets an empty one. */
+void WatchOutput(float principal);
+
+/** Redraw the screen if it's due. Called on every pass of the main loop, so it
+ *  mustn't block. A panel that doesn't define it gets an empty one. */
+void UpdateScreen(const shared::SharedDSP& dsp);
+
 #ifdef KNOB_DEBUG
 /** Print the raw knob readings over USB serial, at most every 250 ms. Called
  *  from the main loop. A panel that doesn't define it gets an empty one. */

@@ -296,9 +296,8 @@ struct OrangeLight : GrayModuleLightWidget {
 
 /** The emulated OLED, mounted a quarter turn clockwise. */
 struct OledWidget : Widget {
-	// The hardware sends a frame over 400 kHz I2C, one byte per transaction,
-	// which takes about 1/15 s. Nothing here can look smoother than it will.
-	static constexpr double kFramePeriod = 1.0 / 15.0;
+	// As often as the hardware does, so nothing looks smoother here than there.
+	static constexpr double kFramePeriod = 1.0 / eurorack::kFramesPerSecond;
 
 	TwistEurorack* module = NULL;
 	OledBuffer oled;
