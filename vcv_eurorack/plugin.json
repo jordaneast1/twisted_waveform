@@ -1,0 +1,23 @@
+{
+  "slug": "TwistedWaveformEurorack",
+  "name": "Twisted Waveform Eurorack",
+  "version": "2.0.0",
+  "license": "proprietary",
+  "brand": "Twisted Waveform",
+  "author": "Jordan",
+  "authorEmail": "",
+  "authorUrl": "",
+  "pluginUrl": "",
+  "manualUrl": "",
+  "sourceUrl": "",
+  "donateUrl": "",
+  "changelogUrl": "",
+  "modules": [
+    {
+      "slug": "TwistEurorack",
+      "name": "Twist Eurorack",
+      "description": "Twist with the eurorack hardware's front panel: three LEDs and an OLED screen",
+      "tags": ["Oscillator", "Waveshaper", "Dual"]
+    }
+  ]
+}

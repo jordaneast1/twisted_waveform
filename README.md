@@ -11,8 +11,10 @@ shared/     SharedDSP.{h,cpp}     -- the instrument: knob and CV laws, buttons, 
             dsp/                  -- the voice underneath it
 daisy/      twisted_waveform.cpp  -- firmware: audio callback, saved settings
             panel_*.cpp           -- front panels, one is picked at build time
-vcv/        src/Twist.cpp         -- VCV front panel
-tools/                            -- generators for the VCV panel and the memory banks
+vcv/        src/Twist.cpp         -- VCV plugin with the original Buchla-style panel
+vcv_eurorack/ src/TwistEurorack.cpp -- VCV plugin with the eurorack panel: 3 LEDs, OLED
+eurorack_ui/  OledScreen.cpp      -- what the eurorack panel's OLED shows
+tools/                            -- generators for the VCV panels and the memory banks
 ```
 
 `shared/` is compiled into both builds, so a change to the DSP lands on the
@@ -111,3 +113,7 @@ cd vcv
 make
 make install
 ```
+
+The eurorack panel is a separate plugin. Do the same in `vcv_eurorack`. Each has
+its own Makefile, version and `build/` folder, so building or installing one
+leaves the other alone. See [vcv_eurorack/README.md](vcv_eurorack/README.md).
